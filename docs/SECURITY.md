@@ -25,7 +25,11 @@ it on a gateway.
   external resource; the UI ships no third-party code and loads nothing
   from the internet.
 - **The block page and captive page** listen on the LAN (ports 8082 and
-  8083 by default) and serve static explanations only.
+  8083 by default). The block page serves static explanations only. The
+  captive page accepts one unauthenticated POST: a device that FlowSight
+  already knows by its address may move itself into a zone marked
+  `self_service`, at most once a minute, with a body of at most 4 KiB. No
+  other zone can be chosen that way.
 - **The proxy** listens on loopback and, for IPv6, on one LAN address you
   choose; it accepts only redirected (intercepted) connections and one
   plain forward port on loopback for its own internal URLs. It is not an

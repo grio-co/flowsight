@@ -2,6 +2,8 @@ package enroll
 
 import (
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -497,5 +499,74 @@ func TestUnknownConditionDoesNotMatch(t *testing.T) {
 	m := &Module{}
 	if m.matchCondition("not_a_real_condition", []interface{}{"x"}, &Device{Vendor: "Tuya"}, nil) {
 		t.Error("an unknown condition key must not match")
+	}
+}
+
+// The captive listener is outside the API server, so it has to read the body
+// itself. It used to build the request without one, and every POST failed
+// with "request body is required" before the zone was even looked at.
+func TestCaptivePortalPostReachesZoneSelection(t *testing.T) {
+	store, err := core.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	defer store.Close()
+
+	m := &Module{
+		ctx: &core.Context{Name: "enroll", Store: store},
+		devices: map[string]*Device{
+			"aa:00:00:00:00:01": {MAC: "aa:00:00:00:00:01", IP: "192.0.2.11", Zone: "captive"},
+			"aa:00:00:00:00:02": {MAC: "aa:00:00:00:00:02", IP: "192.0.2.12", Zone: "captive"},
+			"aa:00:00:00:00:03": {MAC: "aa:00:00:00:00:03", IP: "192.0.2.13", Zone: "captive"},
+			"aa:00:00:00:00:04": {MAC: "aa:00:00:00:00:04", IP: "192.0.2.14", Zone: "captive"},
+		},
+		zones: &ZonesDoc{Zones: []*Zone{
+			{ID: "guest", Name: "Guest", SelfService: true},
+			{ID: "infra", Name: "Infrastructure"},
+		}},
+		captiveRate: map[string]int64{},
+	}
+
+	post := func(ip, contentType, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		r.RemoteAddr = net.JoinHostPort(ip, "50000")
+		r.Header.Set("Content-Type", contentType)
+		w := httptest.NewRecorder()
+		m.captivePortalHandler(w, r)
+		return w
+	}
+
+	// JSON body: accepted and the device is moved.
+	w := post("192.0.2.11", "application/json", `{"zone":"guest"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("JSON POST: status %d, body %q", w.Code, w.Body.String())
+	}
+	if z := m.devices["aa:00:00:00:00:01"].Zone; z != "guest" {
+		t.Errorf("JSON POST: device zone %q, want guest", z)
+	}
+
+	// The page itself is an HTML form: zone=<id>, form-encoded.
+	w = post("192.0.2.12", "application/x-www-form-urlencoded", "zone=guest")
+	if w.Code != http.StatusOK {
+		t.Fatalf("form POST: status %d, body %q", w.Code, w.Body.String())
+	}
+	if z := m.devices["aa:00:00:00:00:02"].Zone; z != "guest" {
+		t.Errorf("form POST: device zone %q, want guest", z)
+	}
+
+	// A zone the page does not offer is refused by the zone check, not by a
+	// missing body.
+	w = post("192.0.2.13", "application/json", `{"zone":"infra"}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid zone") {
+		t.Fatalf("non-self-service zone: status %d, body %q; want 400 invalid zone", w.Code, w.Body.String())
+	}
+	if z := m.devices["aa:00:00:00:00:03"].Zone; z != "captive" {
+		t.Errorf("non-self-service zone: device moved to %q", z)
+	}
+
+	// An oversized body is refused before it is read in full.
+	w = post("192.0.2.14", "application/json", `{"zone":"`+strings.Repeat("x", captiveMaxBody)+`"}`)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("oversized POST: status %d, want 413", w.Code)
 	}
 }

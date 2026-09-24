@@ -10,8 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -220,8 +223,9 @@ func (m *Module) Setup(ctx *core.Context) error {
 	// Captive portal page
 	if enabled {
 		captivePort := core.Int(ctx.Settings(), "captive_port", 8083)
-		ctx.Route("GET", "/captive", m.captiveGet)
-		ctx.Route("POST", "/captive", m.captivePost, core.Write())
+		ctx.Route("GET", "/captive", m.captiveGet, core.Doc("Captive page for the calling device"))
+		ctx.Route("POST", "/captive", m.captivePost, core.Write(),
+			core.Doc("Move the calling device into a self-service zone"))
 		// Start captive portal HTTP server
 		go m.serveCaptive(int(captivePort))
 	}
@@ -1396,8 +1400,19 @@ func (m *Module) captivePost(r *core.Req) (any, error) {
 	var req struct {
 		Zone string `json:"zone"`
 	}
-	if err := r.Decode(&req); err != nil {
+	// The captive page is a plain HTML form, so a guest posts zone=<id>;
+	// scripts and the API post JSON.
+	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct == "application/x-www-form-urlencoded" {
+		form, err := url.ParseQuery(string(r.Raw()))
+		if err != nil {
+			return nil, core.BadRequest("form is not valid: %v", err)
+		}
+		req.Zone = form.Get("zone")
+	} else if err := r.Decode(&req); err != nil {
 		return nil, err
+	}
+	if req.Zone == "" {
+		return nil, core.BadRequest("choose a zone")
 	}
 
 	srcIP := r.Client
@@ -1428,20 +1443,21 @@ func (m *Module) captivePost(r *core.Req) (any, error) {
 	m.captiveRate[mac] = now
 	m.captiveMuRate.Unlock()
 
-	// Validate zone exists
+	// Only the zones the page offers: a guest must not be able to post the id
+	// of any other zone and place itself there.
 	m.mu.RLock()
-	zoneExists := false
+	offered := false
 	if m.zones != nil {
 		for _, z := range m.zones.Zones {
-			if z.ID == req.Zone {
-				zoneExists = true
+			if z.ID == req.Zone && z.SelfService {
+				offered = true
 				break
 			}
 		}
 	}
 	m.mu.RUnlock()
 
-	if !zoneExists {
+	if !offered {
 		return nil, core.BadRequest("invalid zone")
 	}
 
@@ -1498,6 +1514,10 @@ func (m *Module) serveCaptive(port int) {
 	}
 }
 
+// captiveMaxBody bounds what an unauthenticated guest may post; a zone choice
+// is a few dozen bytes.
+const captiveMaxBody = 4096
+
 func (m *Module) captivePortalHandler(w http.ResponseWriter, r *http.Request) {
 	// Extract client IP
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -1505,8 +1525,16 @@ func (m *Module) captivePortalHandler(w http.ResponseWriter, r *http.Request) {
 		host = r.RemoteAddr
 	}
 
-	// Create a fake core.Req for our handlers
-	req := &core.Req{Request: r, Client: host}
+	var body []byte
+	if r.Method == http.MethodPost {
+		b, err := io.ReadAll(io.LimitReader(r.Body, captiveMaxBody+1))
+		if err != nil || len(b) > captiveMaxBody {
+			http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		body = b
+	}
+	req := core.NewReq(r, "", host, body)
 
 	var result any
 	var err error

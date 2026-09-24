@@ -12,6 +12,20 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202609240728
+
+**Guests can choose their zone on the captive page again.** The page on the
+captive port lost the body of every submission, so choosing a zone always
+failed with "request body is required" and nobody was ever moved. The
+choice now goes through, from the page's own form or from a JSON request.
+
+**Only zones marked `self_service` can be chosen.** The page only ever
+listed those, but the check behind it accepted any zone id, so once
+submissions worked a guest could have put themselves into an infrastructure
+zone with a hand-made request. If you want guests to be able to pick a zone,
+mark it `self_service` in the zones document; any zone not marked that way
+is refused.
+
 ## 0.9.8r202609240721
 
 **The map had nodes and no lines between them.** Legs refer to nodes by an

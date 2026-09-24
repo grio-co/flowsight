@@ -78,8 +78,8 @@ FlowSight is driven entirely through a JSON HTTP API; the UI uses nothing else. 
 | POST | `/api/enroll/rules` | Update rules |  |
 | GET | `/api/enroll/zones` | Current zones configuration |  |
 | POST | `/api/enroll/zones` | Update zones |  |
-| GET | `/captive` | (undocumented) |  |
-| POST | `/captive` | (undocumented) |  |
+| GET | `/captive` | Captive page for the calling device |  |
+| POST | `/captive` | Move the calling device into a self-service zone | body `{"zone":"<id>"}` or form `zone=<id>` |
 
 ### firewall
 

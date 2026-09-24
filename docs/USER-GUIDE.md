@@ -467,7 +467,10 @@ Devices page filtered to that zone). Below it the two documents: **zones**
 (id, name, subnet, isolation) and **classification rules** (DHCP vendor
 class, hostname pattern, OUI to a class and a zone). *Plan placement* shows
 what enforce mode would write, *Apply placement* writes it. A captive page
-on the LAN explains to an unplaced device what happens next.
+on the LAN explains to an unplaced device what happens next and lists the
+zones marked `self_service`; a guest who picks one is moved into it. Zones
+without `self_service` are never offered and cannot be chosen, even by a
+hand-made request. A device may change its choice once a minute.
 
 ## Operations
 
