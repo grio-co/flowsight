@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/grioghar/flowsight/internal/core"
@@ -84,5 +86,34 @@ func TestReconcileBackfillsAndClosesOrphans(t *testing.T) {
 	}
 	if a := open["old.example.com"]; a == nil || a["who"].(map[string]any)["ip"] != "10.0.0.9" {
 		t.Fatalf("old finding should gain attrs: %v", open)
+	}
+}
+
+// Signal Desktop aborts the handshake as soon as it sees the minted
+// certificate, so squid never reaches the bump step: the CONNECT is logged as
+// NONE_NONE_ABORTED with mode "stare". Those lines are refusals. An aborted
+// peek is a client that was never offered the certificate and says nothing.
+func TestAbortedStareIsARefusal(t *testing.T) {
+	m := pinnedTestModule(t)
+	feed := func(line string) {
+		t.Helper()
+		mm := logRe.FindStringSubmatch(line)
+		if mm == nil {
+			t.Fatalf("line did not parse: %s", line[:60])
+		}
+		ts, _ := strconv.ParseInt(mm[1], 10, 64)
+		in, _ := strconv.ParseInt(mm[11], 10, 64)
+		out, _ := strconv.ParseInt(mm[10], 10, 64)
+		m.judgeBump(dash(mm[14]), mm[4], mm[5], mm[8], mm[9], dash(mm[15]), mm[12], in+out, ts)
+	}
+	for _, port := range []string{"59722", "59729", "60426"} {
+		feed(`1793315719.016    155 2600:1700:3ab0:f43f:59f1:a1dc:1c63:38e ` + port + ` - - NONE_NONE_ABORTED/000 0 0 CONNECT "[2600:9000:a61f:527c:8e4a:4b48:bbfd:c9bb]:443" chat.signal.org stare - "-" "/C=US/ST=California/L=Mountain View/O=Signal Messenger, LLC/CN=Signal Messenger" -`)
+	}
+	for _, port := range []string{"50001", "50002", "50003"} {
+		feed(`1793315719.016     12 192.168.1.137 ` + port + ` - - NONE_NONE_ABORTED/000 0 0 CONNECT "173.236.251.66:443" quiet.example.com peek - "-" "-" -`)
+	}
+	got := strings.Join(m.pinnedNames(), ",")
+	if got != "chat.signal.org" {
+		t.Fatalf("pinned: %q, want chat.signal.org only", got)
 	}
 }

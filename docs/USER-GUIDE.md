@@ -320,9 +320,10 @@ Certificate transparency for the network.
 - **Sessions**: recent TLS sessions with SNI, version, bump mode.
 - **Pinned sites**: names whose clients refuse the inspection certificate.
   A pinned client carries the certificate it expects and accepts no other,
-  so no proxy can decrypt it; FlowSight recognises the refusal, relays the
-  name untouched from then on so the site keeps working, and still records
-  its server name, timing and volume. The card lists what was detected and
+  so no proxy can decrypt it; FlowSight recognises the refusal, whether the
+  client hangs up after the handshake or aborts it part-way (as Signal
+  Desktop does), relays the name untouched from then on so the site keeps
+  working, and still records its server name, timing and volume. The card lists what was detected and
   what you added by hand, lets you add a name, and lets you put one back
   under inspection. The behaviour is *Settings › web › Relay pinned sites
   without inspecting*, on by default, with the number of refusals, the

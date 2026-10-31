@@ -297,6 +297,30 @@ func (m *Module) listening() bool {
 	return true
 }
 
+// judgeBump feeds one access-log line to the pinned detector.
+//
+// A refusal reaches the log one of two ways. Most clients let the handshake
+// finish and then hang up: squid logs a bumped CONNECT and nothing follows, so
+// that line is held until a request settles it or settleWait runs out. A
+// client that aborts the handshake itself (Signal Desktop and other Electron
+// apps pinned to a private CA) never gets past the stare at step 2, so squid
+// logs the CONNECT as NONE_NONE_ABORTED with mode "stare". That line is a
+// refusal outright: no request can follow a handshake that never finished.
+func (m *Module) judgeBump(domain, client, cport, code, status, mode, method string, bytes, ts int64) {
+	switch {
+	case domain != "" && mode == "bump" && method == "CONNECT" &&
+		status == "000" && bytes == 0:
+		m.holdBump(client, cport, domain, ts)
+	case domain != "" && mode == "stare" && method == "CONNECT" &&
+		strings.Contains(code, "ABORTED") && status == "000" && bytes == 0:
+		m.noteBumpResult(domain, client, false)
+	case method != "CONNECT" && method != "":
+		// A request inside the tunnel: whatever was held for this
+		// connection completed, so the client accepted the certificate.
+		m.settleBump(client, cport, true)
+	}
+}
+
 // waitListening polls for the listeners after a start or reconfigure.
 func (m *Module) waitListening(d time.Duration) bool {
 	deadline := time.Now().Add(d)
@@ -495,7 +519,7 @@ func (m *Module) dropMangledCerts() {
 // subject and issuer are logged in quotes. Squid installations upgraded in
 // place keep writing them unquoted until the configuration is applied, so
 // both forms are accepted and whichever group matched is used.
-var logRe = regexp.MustCompile(`^(\d+)\.(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+?)/(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+"([^"]*)"\s+(\S+)\s+(\S+)\s+(\S+)\s+(?:"([^"]*)"|(\S+))\s+(?:"([^"]*)"|(\S+))\s?(.*)$`)
+var logRe = regexp.MustCompile(`^(\d+)\.(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\d+|-)\s+(\S+?)/(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+"([^"]*)"\s+(\S+)\s+(\S+)\s+(\S+)\s+(?:"([^"]*)"|(\S+))\s+(?:"([^"]*)"|(\S+))\s?(.*)$`)
 
 // either returns the group that matched when a field may be quoted or bare.
 func either(a, b string) string {
@@ -539,6 +563,13 @@ func (m *Module) pollLog() error {
 		if net.ParseIP(domain) != nil {
 			domain = ""
 		}
+		m.judgeBump(domain, client, cport, code, status, mode, method, bytesIn+bytesOut, ts)
+		if mm[7] == "-" {
+			// No server was reached: a handshake the client aborted, or the
+			// setup half of a CONNECT. It tells the pinned detector something;
+			// it is not a flow.
+			return
+		}
 		verdict := "observed"
 		if strings.Contains(code, "DENIED") || status == "403" && strings.Contains(code, "TCP_DENIED") {
 			verdict = "blocked"
@@ -555,14 +586,6 @@ func (m *Module) pollLog() error {
 		// Treating every bumped CONNECT as a refusal marked working sites as
 		// pinned and spliced them, which quietly cost inspection coverage on
 		// exactly the sites that could be inspected.
-		if domain != "" && mode == "bump" && method == "CONNECT" &&
-			status == "000" && bytesIn+bytesOut == 0 {
-			m.holdBump(client, cport, domain, ts)
-		} else if method != "CONNECT" && method != "" {
-			// A request inside the tunnel: whatever was held for this
-			// connection completed, so the client accepted the certificate.
-			m.settleBump(client, cport, true)
-		}
 		proto := "http"
 		if method == "CONNECT" || mode != "" && mode != "none" || sport == 443 {
 			proto = "tls"

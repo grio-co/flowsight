@@ -12,6 +12,19 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202610292321
+
+- **Signal Desktop, and other apps that abort a handshake they distrust,
+  are now recognised as pinned.** Such an app breaks off the TLS handshake
+  the moment it sees the inspection certificate. FlowSight only recognised
+  the other kind of refusal, a client that finishes the handshake and then
+  hangs up, and did not even read the aborted lines from the proxy log, so
+  Signal stayed decrypted and never connected. Its names are now relayed
+  untouched after the usual number of refusals, like any pinned site.
+  Nothing to do: if you added `signal.org` to *TLS › Pinned sites* by hand to
+  work around this, it can stay or go. A server you inspect whose own
+  certificate the proxy cannot verify can show up on the list the same way.
+
 ## 0.9.8r202610151858
 
 - **A device is decrypted only once it trusts the inspection CA, and is
