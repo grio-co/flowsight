@@ -89,6 +89,7 @@ func (m *Module) Info() core.ModuleInfo {
 			"trust_check_port":      8084,
 			"workers":               1,
 			"squid_user":            "squid",
+			"log_rotate_mb":         defaultLogRotateMB,
 		},
 		Schema: []core.SettingField{
 			{Key: "intercept", Label: "Intercept web traffic", Type: "bool",
@@ -113,6 +114,8 @@ func (m *Module) Info() core.ModuleInfo {
 			{Key: "trust_check_port", Label: "Certificate check port", Type: "int",
 				Help: "HTTPS port, signed by the inspection CA, that the certificate page loads to confirm a device trusts the CA. LAN clients must reach it, like the block page."},
 			{Key: "workers", Label: "Squid workers", Type: "int"},
+			{Key: "log_rotate_mb", Label: "Rotate proxy logs at (MB)", Type: "int",
+				Help: "squid's access.log or cache.log is rotated once it reaches this size; three rotated copies are kept. 0 never rotates."},
 		},
 	}
 }
@@ -142,6 +145,7 @@ func (m *Module) Setup(ctx *core.Context) error {
 	ctx.Provider(&provider{m: m})
 	ctx.Every("tail", 3*time.Second, m.pollLog)
 	ctx.Every("supervise", 20*time.Second, m.supervise)
+	ctx.Every("rotate", 5*time.Minute, m.rotateLogs)
 	ctx.Route("GET", "/api/web/summary", m.apiSummary, core.Doc("Get summary of web traffic: top sites, categories, blocked requests and TLS modes"),
 		core.Query("hours", "integer", "Time window in hours (default 24)", false, 24),
 		core.Query("limit", "integer", "Top N results for sites/categories/clients (default 15)", false, 15),

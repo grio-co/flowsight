@@ -12,6 +12,20 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202612010948
+
+- **The proxy's logs no longer grow without limit.** squid's `access.log`
+  and `cache.log` under `/var/log/flowsight/squid/` were never rotated; on a
+  busy gateway `access.log` reached 1.6 GB, which made searching it take
+  minutes. FlowSight now checks them every five minutes and rotates both
+  once either reaches the new Web setting **Rotate proxy logs at (MB)**
+  (`log_rotate_mb`, default 100; 0 turns it off), keeping three older
+  copies. The reader that spots pinned sites is drained before each rotation
+  and carries on with the new file, so no request is missed. What you have
+  to do: nothing. The first rotation after the upgrade moves the existing
+  large file aside as `access.log.0`; delete it and `cache.log.0` if you
+  want the space back.
+
 ## 0.9.8r202611232251
 
 - **Security: FlowSight's firewall anchor could switch off the firewall's

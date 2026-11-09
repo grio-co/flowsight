@@ -507,6 +507,7 @@ Transparent proxy: server names on every web session, inline blocking at the TLS
 | `ca_trust_gate` | Inspect a device only once it trusts the CA | bool | `true` | A device a policy would inspect is relayed without decryption until it has installed the inspection CA, and its sign-in check is sent to a page that offers the certificate or lets it continue without. Off: every inspected device is decrypted at once, and one without the CA sees certificate errors in every app. |
 | `trust_check_port` | Certificate check port | int | `8084` | HTTPS port, signed by the inspection CA, that the certificate page loads to confirm a device trusts the CA. LAN clients must reach it, like the block page. |
 | `workers` | Squid workers | int | `1` |  |
+| `log_rotate_mb` | Rotate proxy logs at (MB) | int | `100` | squid's access.log or cache.log is rotated once it reaches this size; three rotated copies are kept. 0 never rotates. |
 | `auto_bypass_pinned` | Relay pinned sites without inspecting | bool | `true` | A client that pins its certificate refuses the inspection certificate and the site fails to load. With this on, FlowSight recognises that refusal and relays the name untouched from then on. No proxy can decrypt a pinned client. |
 | `pinned_failures` | Refusals before a name counts as pinned | int | `3` |  |
 | `pinned_window_minutes` | Refusal window (minutes) | int | `10` |  |
