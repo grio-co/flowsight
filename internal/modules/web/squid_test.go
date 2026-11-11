@@ -100,3 +100,14 @@ func TestSquidCertErrorsRefusedOnlyForInspectedClients(t *testing.T) {
 		t.Fatal("certificate errors refused without an inspection CA")
 	}
 }
+
+// A WebSocket inside a decrypted session (Discord's gateway, Slack, the
+// Claude apps) needs its Upgrade header relayed, which squid refuses by
+// default; without it those apps never connect.
+func TestSquidRelaysWebSocketUpgrades(t *testing.T) {
+	conf, _ := squidParams{Dir: "/d", CAPath: "/ca.pem",
+		Policies: []squidPolicy{{ID: "inspect_mac", Members: []string{"192.168.1.20"}, Inspect: true}}}.render()
+	if !strings.Contains(conf, "\nhttp_upgrade_request_protocols WebSocket allow all\n") {
+		t.Fatal("squid.conf does not relay WebSocket upgrades")
+	}
+}

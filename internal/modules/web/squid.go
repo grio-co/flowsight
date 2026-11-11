@@ -93,6 +93,11 @@ func (p squidParams) render() (string, map[string]string) {
 	w("forwarded_for delete")
 	w("follow_x_forwarded_for deny all")
 	w("request_header_access X-Forwarded-For deny all")
+	// Squid strips the Upgrade header unless told otherwise, so a WebSocket
+	// inside a decrypted session reaches the server as a plain GET and fails
+	// (Discord's gateway answers 404, others 426). Relay WebSocket upgrades;
+	// squid tunnels the upgraded connection without reading it.
+	w("http_upgrade_request_protocols WebSocket allow all")
 	if len(p.DNSServers) > 0 {
 		w("dns_nameservers %s", strings.Join(p.DNSServers, " "))
 	}

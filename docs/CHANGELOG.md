@@ -12,6 +12,16 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202611112149
+
+- **Apps that use WebSockets work on inspected devices.** Squid dropped the
+  WebSocket upgrade from decrypted requests, so Discord on an inspected device
+  never connected (its gateway answered 404) and the Claude apps' live bridge
+  failed with 426. The proxy now relays WebSocket upgrades and tunnels the
+  upgraded connection unread. Nothing to do; if you added such hosts to the
+  pinned list as a workaround, you can remove them to have them inspected
+  again.
+
 ## 0.9.8r202610151858
 
 - **A device is decrypted only once it trusts the inspection CA, and is

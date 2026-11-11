@@ -192,6 +192,13 @@ were withdrawn because squid stopped answering (read `squid/cache.log`).
 Confirm with `pfctl -a flowsight/web -s nat` (rules present) and
 `sockstat -4l | grep squid` (listening).
 
+**An app on an inspected device never connects, and the access log shows
+`TCP_MISS/404` or `TCP_MISS/426` for its host.** The app uses a WebSocket
+(Discord's `gateway.discord.gg`, `bridge.claudeusercontent.com`). Since this
+revision squid relays WebSocket upgrades (`http_upgrade_request_protocols
+WebSocket allow all`); on an older build, add the host to the pinned list
+(`POST /api/web/pinned`) so it is relayed without decryption.
+
 **Every intercepted connection fails and cache.log says NAT lookup failed
 for LAN clients.** squid must run in a group that can read `/dev/pf`. The
 web module sets `cache_effective_group proxy`; if the group was changed or
