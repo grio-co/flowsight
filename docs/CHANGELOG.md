@@ -14,6 +14,11 @@ The newest entry is first.
 
 ## 0.9.8r202612010948
 
+This is the first published build to carry the change listed under
+0.9.8r202610151858 below: a device is decrypted only once it trusts the
+inspection CA, and that is on by default. **Read that entry before you
+install.**
+
 - **The proxy's logs no longer grow without limit.** squid's `access.log`
   and `cache.log` under `/var/log/flowsight/squid/` were never rotated; on a
   busy gateway `access.log` reached 1.6 GB, which made searching it take
