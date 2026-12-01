@@ -163,12 +163,19 @@ networks.
   daemon's own liveness probe and harmless; on a LAN address it means squid
   cannot read `/dev/pf` (see below). FlowSight rotates both itself: every
   five minutes it checks them and, once either reaches `log_rotate_mb`
-  (Web module, default 100 MB), tells squid to rotate. Three older copies
-  are kept (`access.log.0` newest to `.2`), so the proxy logs never take more
-  than about four times that per file. Set `log_rotate_mb` to 0 to rotate
-  by other means. After upgrading from a revision before `0.9.8r202612010948`, the
-  first rotation moves the existing oversized `access.log` aside as
-  `access.log.0`; delete the old copies by hand if the space matters.
+  (Web module, default 100 MB), renames both and tells squid to reopen them.
+  Three older copies are kept (`access.log.0` newest to `.2`), so the proxy
+  logs take about four times that per file. squid is configured with
+  `logfile_rotate 0` and `debug_options ALL,1 rotate=0`, so it never renames
+  them itself; running `squid -k rotate` by hand only reopens the files. Set
+  `log_rotate_mb` to 0 to rotate by other means: rename the files first, then
+  send that command. After upgrading from a revision before `0.9.8r202612011342`,
+  rotation waits until the proxy has loaded the new configuration; if the Web
+  `rotate` job keeps reporting `proxy logs not rotated`, turn on **Enforce
+  policy** or apply the policy. A log larger than the limit is moved aside
+  whole as `access.log.0`; delete old copies by hand if the space matters.
+  `0.9.8r202612010948` deletes the logs on rotation when **Squid workers** is
+  above 1.
 - Unbound's reply log is read where OPNsense writes it
   (`/var/log/resolver/latest.log`); FlowSight adds `log-replies` through an
   include file and removes it on uninstall.

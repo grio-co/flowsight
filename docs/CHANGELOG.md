@@ -12,7 +12,29 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202612011342
+
+- **Rotating the proxy's logs no longer deletes them when Squid workers is
+  more than 1. Install this if you run 0.9.8r202612010948.** In that
+  revision every squid process renamed the same files in turn, so one
+  rotation moved each log several places along: with three workers the log
+  being rotated was deleted at once. Some workers also went on writing to a
+  renamed file until the proxy next reloaded, so requests logged in that gap
+  are missing from FlowSight's reports. FlowSight now renames the files
+  itself, once, and squid only reopens them. Three older copies are kept
+  whatever the number of workers. What you have to do: install; a log
+  already deleted cannot be brought back by this update. With **Enforce
+  policy** on, the proxy picks up the new settings within a few minutes and
+  rotation follows. With it off, FlowSight leaves the logs alone and the
+  Web `rotate` job on the System page says why, until you turn it on.
+- The rotation job and the log reader can no longer read `access.log` at the
+  same time.
+
 ## 0.9.8r202612010948
+
+**Known fault, fixed in 0.9.8r202612011342: with Squid workers above 1, the first log
+rotation deletes the log.** Set **Rotate proxy logs at (MB)** to 0 until you
+have upgraded.
 
 This is the first published build to carry the change listed under
 0.9.8r202610151858 below: a device is decrypted only once it trusts the

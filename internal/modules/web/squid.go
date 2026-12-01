@@ -177,7 +177,13 @@ func (p squidParams) render() (string, map[string]string) {
 	w(`logformat flowsight %%ts.%%03tu %%6tr %%>a %%>p %%<a %%<p %%Ss/%%03>Hs %%<st %%>st %%rm "%%ru" %%ssl::>sni %%ssl::bump_mode %%ssl::>negotiated_version "%%ssl::<cert_subject" "%%ssl::<cert_issuer" %%{User-Agent}>h`)
 	w("access_log stdio:%s/access.log flowsight", p.LogDir)
 	w("cache_log %s/cache.log", p.LogDir)
-	w("logfile_rotate 3")
+	// flowsightd renames the logs itself (logrotate.go) and squid only reopens
+	// them. Any other value makes every squid process rename the same shared
+	// files in turn, which with several workers deletes the history.
+	w("logfile_rotate 0")
+	// cache.log has its own count, which a reload does not take from the line
+	// above; without this squid keeps renaming it.
+	w("debug_options ALL,1 rotate=0")
 	w("")
 	w("acl localnet src %s", strings.Join(nonEmpty(p.LocalNets, "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10"), " "))
 	w("acl SSL_ports port 443")

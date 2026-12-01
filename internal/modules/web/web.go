@@ -45,6 +45,7 @@ type Module struct {
 	logDir   string
 	runDir   string
 	tail     *core.Tailer
+	tailMu   sync.Mutex // the tail and rotate jobs both read the log
 	mu       sync.Mutex
 	lastErr  string
 	requests int64
@@ -384,6 +385,7 @@ func (m *Module) startSquid() error {
 	if out, err := core.Run(60*time.Second, bin, "-f", m.confPath(), "-n", "flowsight"); err != nil {
 		return fmt.Errorf("squid failed to start: %s", tailLines(out, 4))
 	}
+	m.noteLoaded()
 	m.ctx.Event("system", "proxy started", nil)
 	return nil
 }
@@ -403,6 +405,7 @@ func (m *Module) reloadSquid() error {
 	if err != nil {
 		return fmt.Errorf("squid reconfigure: %s", tailLines(out, 4))
 	}
+	m.noteLoaded()
 	return nil
 }
 
@@ -510,6 +513,8 @@ func either(a, b string) string {
 }
 
 func (m *Module) pollLog() error {
+	m.tailMu.Lock()
+	defer m.tailMu.Unlock()
 	var flows []core.Flow
 	var dohRecs []core.DNSRecord
 	var sessions []tlsRec
