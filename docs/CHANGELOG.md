@@ -12,6 +12,25 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202612302143
+
+- **Device reservations and DHCP logging no longer overwrite each other.**
+  FlowSight keeps two things in one dnsmasq include
+  (`flowsight-enroll.conf`): the `log-dhcp` line that **Enable dnsmasq DHCP
+  logging** needs, and the address reservations that **Apply** writes for
+  placed devices. Each used to replace the whole file. Applying placement
+  turned DHCP logging off, and within the hour the logging check put its
+  line back by wiping the reservations and restarting dnsmasq. Each now
+  keeps the other's lines.
+- **Reservations take effect when you press Apply.** dnsmasq reads the
+  include only when it starts, and FlowSight wrote the reservations without
+  restarting it, so they did nothing until dnsmasq next restarted for some
+  other reason. Apply now restarts dnsmasq when the reservations changed,
+  and leaves it alone when they did not. If the restart fails, the include
+  is put back as it was and Apply reports the error.
+- Reservations are written in MAC order. Devices that had no address yet
+  are given one in that order; addresses already given do not change.
+
 ## 0.9.8r202612302103
 
 - **FlowSight no longer restarts the DHCP and DNS server every 30 seconds on
