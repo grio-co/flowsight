@@ -1,6 +1,9 @@
 package enroll
 
 import (
+	"bytes"
+	"io"
+	"log/slog"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -848,6 +851,104 @@ func TestSetupDnsmasqLoggingLeavesCurrentIncludeAlone(t *testing.T) {
 	}
 	if m.lastErr != "" {
 		t.Errorf("lastErr = %q, want it cleared", m.lastErr)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.ModTime().Equal(old) {
+		t.Errorf("include was rewritten: mtime %v, want %v", st.ModTime(), old)
+	}
+	if _, err := os.Stat(path + ".tmp"); err == nil {
+		t.Error("a temp file was left behind")
+	}
+}
+
+// The logging setup and applyDnsmasq write the same include. Each must keep
+// the other's lines: the logging setup used to wipe the reservations, and
+// applyDnsmasq used to drop log-dhcp.
+func TestLoggingIncludeKeepsReservations(t *testing.T) {
+	got, changed := loggingInclude(nil)
+	if want := enrollIncludeHeader + "log-dhcp\n"; got != want || !changed {
+		t.Errorf("no file: got %q changed=%v, want %q changed", got, changed, want)
+	}
+
+	withHosts := enrollIncludeHeader + "\ndhcp-host=aa:bb:cc:00:00:01,10.20.0.10,laptop\n"
+	got, changed = loggingInclude([]byte(withHosts))
+	if want := withHosts + "log-dhcp\n"; got != want || !changed {
+		t.Errorf("reservations only: got %q changed=%v, want %q changed", got, changed, want)
+	}
+
+	// With log-dhcp already there, nothing changes, so nothing is rewritten
+	// and dnsmasq is not restarted.
+	both := withHosts + "log-dhcp\n"
+	if got, changed = loggingInclude([]byte(both)); got != both || changed {
+		t.Errorf("both: got %q changed=%v, want it unchanged", got, changed)
+	}
+}
+
+func TestDnsmasqIncludeKeepsLogDhcp(t *testing.T) {
+	m := &Module{
+		zones:       &ZonesDoc{CaptiveZone: "captive"},
+		devices:     map[string]*Device{"AA:BB:CC:00:00:01": {Zone: "home", Hostname: "laptop"}},
+		allocations: map[string]*Allocator{"home": NewAllocator("10.20.0.0/24", "10.20.0.10", "10.20.0.20", slog.New(slog.NewTextHandler(io.Discard, nil)))},
+	}
+	const host = "dhcp-host=aa:bb:cc:00:00:01,10.20.0.10,laptop\n"
+
+	got := string(m.dnsmasqInclude(nil))
+	if !strings.Contains(got, host) {
+		t.Fatalf("reservation missing from %q", got)
+	}
+	if includeHasLine([]byte(got), "log-dhcp") {
+		t.Errorf("log-dhcp added where the include had none: %q", got)
+	}
+
+	got = string(m.dnsmasqInclude([]byte(enrollIncludeHeader + "log-dhcp\n")))
+	if !strings.Contains(got, host) || !includeHasLine([]byte(got), "log-dhcp") {
+		t.Errorf("want the reservation and log-dhcp, got %q", got)
+	}
+	// A second pass over its own output must not double the line.
+	if again := string(m.dnsmasqInclude([]byte(got))); strings.Count(again, "log-dhcp") != 1 {
+		t.Errorf("log-dhcp repeated: %q", again)
+	}
+}
+
+// With the reservations already in the include, applyDnsmasq must not write
+// it again or restart dnsmasq.
+func TestApplyDnsmasqLeavesCurrentIncludeAlone(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m := &Module{
+		ctx:   &core.Context{Name: "enroll", Config: &core.Config{}, Platform: &core.Platform{Name: "opnsense", DnsmasqConfDir: dir}},
+		zones: &ZonesDoc{CaptiveZone: "captive"},
+		devices: map[string]*Device{
+			"AA:BB:CC:00:00:03": {Zone: "home", Hostname: "c"},
+			"AA:BB:CC:00:00:01": {Zone: "home", Hostname: "a"},
+			"AA:BB:CC:00:00:02": {Zone: "home", Hostname: "b"},
+		},
+		allocations: map[string]*Allocator{"home": NewAllocator("10.20.0.0/24", "10.20.0.10", "10.20.0.20", log)},
+	}
+	want := m.dnsmasqInclude([]byte("log-dhcp\n"))
+	// The same devices give the same bytes every time, in MAC order.
+	for i := 0; i < 20; i++ {
+		if got := m.dnsmasqInclude(want); !bytes.Equal(got, want) {
+			t.Fatalf("include not stable:\n%s\nvs\n%s", got, want)
+		}
+	}
+	if a, b := strings.Index(string(want), "00:00:01"), strings.Index(string(want), "00:00:03"); a < 0 || b < a {
+		t.Errorf("reservations not in MAC order:\n%s", want)
+	}
+
+	path := filepath.Join(dir, "flowsight-enroll.conf")
+	if err := os.WriteFile(path, want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.applyDnsmasq(); err != nil {
+		t.Fatalf("applyDnsmasq: %v", err)
 	}
 	st, err := os.Stat(path)
 	if err != nil {
