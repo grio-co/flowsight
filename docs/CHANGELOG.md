@@ -12,6 +12,18 @@ name, and every release's assets carry that string in their file names.
 
 The newest entry is first.
 
+## 0.9.8r202612302103
+
+- **FlowSight no longer restarts the DHCP and DNS server every 30 seconds on
+  OPNsense.** With **Enable dnsmasq DHCP logging** on (Settings › enroll, the
+  default), a job meant to set logging up once at start ran every 30
+  seconds, and each run rewrote FlowSight's dnsmasq include and restarted
+  dnsmasq: about 60 restarts an hour, each a short gap in DHCP and in any
+  DNS that dnsmasq answers. FlowSight now sets logging up at start, checks
+  it once an hour, and leaves dnsmasq alone when the include is already in
+  place. What you have to do: install. If you turned **Enable dnsmasq DHCP
+  logging** off to stop the restarts, you can turn it back on.
+
 ## 0.9.8r202612011342
 
 - **Rotating the proxy's logs no longer deletes them when Squid workers is
